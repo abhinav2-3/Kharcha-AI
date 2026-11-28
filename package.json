@@ -7,9 +7,11 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "cron:cleanup": "tsx scripts/cleanup-deleted.ts"
   },
   "dependencies": {
+    "@vercel/analytics": "^2.0.1",
     "google-auth-library": "^11.3.3",
     "groq-sdk": "^0.15.0",
     "jose": "^5.9.6",

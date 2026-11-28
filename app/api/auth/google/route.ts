@@ -5,6 +5,7 @@ import { connectDB } from '@/lib/db';
 import { User, IUser } from '@/models/User';
 import { Entry } from '@/models/Entry';
 import {
+  claimUser,
   getAuthenticatedUser,
   setSessionCookie,
   signSessionToken,
@@ -184,6 +185,9 @@ export async function POST(request: NextRequest) {
             );
           }
         }
+
+        // Migrate guest budgets to claimed Google account
+        await claimUser(sessionUser.userId, googleUser.userId);
 
         // Mark guest record with mergedInto for multi-device continuity
         sessionUser.mergedInto = googleUser.userId;

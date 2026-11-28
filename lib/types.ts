@@ -38,6 +38,11 @@ export interface Settings {
   theme: 'system' | 'light' | 'dark';
 }
 
+export interface CategoryBudget {
+  category: string;
+  limitPaise: number;
+}
+
 export interface Toast {
   id: string;
   kind: 'success' | 'error' | 'info' | 'warn';

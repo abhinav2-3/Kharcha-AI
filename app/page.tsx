@@ -22,6 +22,8 @@ import CategoryBars from '@/components/charts/CategoryBars';
 import HomeClaimNudge from '@/components/HomeClaimNudge';
 import GoogleSignInButton from '@/components/GoogleSignInButton';
 import AddIncomeSheet from '@/components/AddIncomeSheet';
+import BudgetSetupCard from '@/components/BudgetSetupCard';
+import BudgetBars from '@/components/charts/BudgetBars';
 
 const DailyChart = dynamic(() => import('@/components/charts/DailyChart'), {
   ssr: false,
@@ -37,7 +39,7 @@ const ENGLISH_QUICK_CHIPS = [
 ];
 
 export default function HomePage() {
-  const { entries, sorted, loaded, month, setDraft, serverStats, user } = useStore();
+  const { entries, sorted, loaded, month, setDraft, serverStats, user, budgets } = useStore();
   const [showAddIncome, setShowAddIncome] = useState(false);
   const today = todayIST();
   const isCurrent = month === monthOf(today);
@@ -244,6 +246,9 @@ export default function HomePage() {
           {/* Claim Account Nudge (Triggers on 3+ entries, once a day) */}
           <HomeClaimNudge />
 
+          {/* Budget Setup Card (Dismissible nudge for unbudgeted users with ≥3 expenses) */}
+          <BudgetSetupCard usedCategories={cats} />
+
           {/* Attention drawer */}
           {attention.length > 0 && (
             <Section title={attentionTitle} pad={false}>
@@ -270,6 +275,13 @@ export default function HomePage() {
               </p>
             )}
           </Section>
+
+          {/* Monthly Category Budgets */}
+          {budgets.length > 0 && (
+            <Section title="Monthly Budgets" aside="Tap to view" pad={false}>
+              <BudgetBars categorySpents={cats} />
+            </Section>
+          )}
 
           {/* Top categories breakdown */}
           {cats.length > 0 && (

@@ -9,7 +9,17 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import type { Entry, Filter, GoogleAuthResponse, Settings, Source, Toast, UserProfile } from './types';
+import type {
+  CategoryBudget,
+  Entry,
+  Filter,
+  GoogleAuthResponse,
+  Settings,
+  Source,
+  Toast,
+  UserProfile,
+} from './types';
+import type { AnyCategory } from './constants';
 import * as api from './api';
 import { monthOf, rupees, todayIST, uid } from './format';
 import { CATEGORY_META, MODE_META } from './meta';
@@ -63,6 +73,9 @@ interface Store {
   logout: () => Promise<void>;
   nudgeActive: boolean;
   dismissNudge: () => void;
+  budgets: CategoryBudget[];
+  updateBudget: (category: string, limitPaise: number) => Promise<void>;
+  updateBudgetsBulk: (items: CategoryBudget[]) => Promise<void>;
 }
 
 const Ctx = createContext<Store | null>(null);
@@ -87,6 +100,84 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [loadingUser, setLoadingUser] = useState(true);
   const [nudgeActive, setNudgeActive] = useState(false);
+  const [budgets, setBudgets] = useState<CategoryBudget[]>(() => {
+    if (typeof window === 'undefined') return [];
+    try {
+      const saved = localStorage.getItem('kharcha.budgets');
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  const budgetsRef = useRef(budgets);
+  budgetsRef.current = budgets;
+
+  /* ---------- Category Budgets Sync & Mutation ---------- */
+  const refreshBudgets = useCallback(async () => {
+    try {
+      const serverBudgets = await api.listBudgets();
+      if (serverBudgets && Array.isArray(serverBudgets)) {
+        setBudgets(serverBudgets);
+        try {
+          localStorage.setItem('kharcha.budgets', JSON.stringify(serverBudgets));
+        } catch {}
+      }
+    } catch (err) {
+      console.warn('refreshBudgets error:', err);
+    }
+  }, []);
+
+  useEffect(() => {
+    refreshBudgets();
+  }, [refreshBudgets, user?.userId]);
+
+  const updateBudget = useCallback(async (category: string, limitPaise: number) => {
+    const updated =
+      limitPaise <= 0
+        ? budgetsRef.current.filter((b) => b.category !== category)
+        : [
+            ...budgetsRef.current.filter((b) => b.category !== category),
+            { category, limitPaise },
+          ];
+
+    setBudgets(updated);
+    try {
+      localStorage.setItem('kharcha.budgets', JSON.stringify(updated));
+    } catch {}
+
+    try {
+      await api.updateBudgets([{ category, limitPaise }]);
+    } catch (err) {
+      console.warn('updateBudget sync failed, kept in localStorage:', err);
+    }
+  }, []);
+
+  const updateBudgetsBulk = useCallback(async (items: CategoryBudget[]) => {
+    const map = new Map(budgetsRef.current.map((b) => [b.category, b.limitPaise]));
+    for (const item of items) {
+      if (item.limitPaise <= 0) {
+        map.delete(item.category);
+      } else {
+        map.set(item.category, item.limitPaise);
+      }
+    }
+    const updated: CategoryBudget[] = Array.from(map.entries()).map(([category, limitPaise]) => ({
+      category,
+      limitPaise,
+    }));
+
+    setBudgets(updated);
+    try {
+      localStorage.setItem('kharcha.budgets', JSON.stringify(updated));
+    } catch {}
+
+    try {
+      await api.updateBudgets(items);
+    } catch (err) {
+      console.warn('updateBudgetsBulk sync failed, kept in localStorage:', err);
+    }
+  }, []);
 
   const entriesRef = useRef(entries);
   entriesRef.current = entries;
@@ -324,6 +415,72 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             },
           },
         });
+
+        // Check category budget threshold crossings (Smart Nudges)
+        for (const entryItem of res) {
+          if (entryItem.type !== 'expense' || !entryItem.amount) continue;
+          const b = budgetsRef.current.find((x) => x.category === entryItem.category);
+          if (!b || b.limitPaise <= 0) continue;
+
+          const monthStr = (entryItem.spentOn || todayIST()).slice(0, 7);
+          const existingCategoryEntries = entriesRef.current.filter(
+            (x) =>
+              x.clientId !== entryItem.clientId &&
+              (x.spentOn || '').startsWith(monthStr) &&
+              x.type === 'expense' &&
+              x.category === entryItem.category &&
+              x.amount != null
+          );
+
+          const prevCategorySpent = existingCategoryEntries.reduce(
+            (sum, x) => sum + (x.amount || 0),
+            0
+          );
+          const newCategorySpent = prevCategorySpent + entryItem.amount;
+
+          const prevRatio = prevCategorySpent / b.limitPaise;
+          const newRatio = newCategorySpent / b.limitPaise;
+
+          const storageKey = `kharcha.nudges.${monthStr}.${entryItem.category}`;
+          let fired: string[] = [];
+          try {
+            fired = JSON.parse(localStorage.getItem(storageKey) || '[]');
+          } catch {}
+
+          const catName =
+            CATEGORY_META[entryItem.category as AnyCategory]?.label || entryItem.category;
+          const spentDisp = rupees(newCategorySpent);
+          const limitDisp = rupees(b.limitPaise);
+
+          let nudgeMsg: string | null = null;
+          let crossedLevel: string | null = null;
+
+          if (prevRatio < 1.0 && newRatio >= 1.0 && !fired.includes('100')) {
+            crossedLevel = '100';
+            nudgeMsg = `🛑 ${catName} budget exceeded! (${Math.round(newRatio * 100)}% spent • ${spentDisp} / ${limitDisp})`;
+          } else if (prevRatio < 0.9 && newRatio >= 0.9 && !fired.includes('90')) {
+            crossedLevel = '90';
+            const remaining = rupees(Math.max(0, b.limitPaise - newCategorySpent));
+            nudgeMsg = `🚨 ${catName} budget at 90%! ${remaining} remaining (${spentDisp} / ${limitDisp})`;
+          } else if (prevRatio < 0.7 && newRatio >= 0.7 && !fired.includes('70')) {
+            crossedLevel = '70';
+            nudgeMsg = `⚠️ ${catName} budget reached 70% (${spentDisp} / ${limitDisp})`;
+          }
+
+          if (nudgeMsg && crossedLevel) {
+            fired.push(crossedLevel);
+            try {
+              localStorage.setItem(storageKey, JSON.stringify(fired));
+            } catch {}
+
+            setTimeout(() => {
+              toast({
+                kind: 'warn',
+                message: nudgeMsg!,
+              });
+            }, 400);
+          }
+        }
 
         // Trigger daily nudge: on reaching 3+ entries, and then only on the 1st successful entry of each subsequent day
         const isGuest = userRef.current ? userRef.current.isGuest : true;
@@ -636,6 +793,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     logout,
     nudgeActive,
     dismissNudge,
+    budgets,
+    updateBudget,
+    updateBudgetsBulk,
   };
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

@@ -120,6 +120,30 @@ export function setSessionCookie(response: NextResponse, token: string): void {
 export const setGuestCookie = setSessionCookie;
 
 /**
+ * Migrates budgets and data from a guest user to a claimed user.
+ */
+export async function claimUser(guestId: string, claimedId: string): Promise<void> {
+  await connectDB();
+  const { Budget } = await import('@/models/Budget');
+
+  // Find all guest budgets
+  const guestBudgets = await Budget.find({ userId: guestId });
+  if (guestBudgets.length === 0) return;
+
+  const claimedBudgetCats = new Set(
+    (await Budget.find({ userId: claimedId }, { category: 1 })).map((b) => b.category)
+  );
+
+  for (const b of guestBudgets) {
+    if (!claimedBudgetCats.has(b.category)) {
+      await Budget.updateOne({ _id: b._id }, { $set: { userId: claimedId } });
+    } else {
+      await Budget.deleteOne({ _id: b._id });
+    }
+  }
+}
+
+/**
  * Clear the session cookie on a NextResponse (for logout).
  */
 export function clearSessionCookie(response: NextResponse): void {

@@ -414,3 +414,50 @@ export async function sendFeedback(payload: {
     throw new ApiError('network', 'Could not submit feedback. Check your connection.');
   }
 }
+
+/**
+ * Fetches category budget caps from the backend.
+ */
+export async function listBudgets(): Promise<{ category: string; limitPaise: number }[]> {
+  try {
+    const res = await fetch('/api/budgets', {
+      method: 'GET',
+      credentials: 'include',
+    });
+    if (res.status === 401) {
+      await ensureAuth();
+      return listBudgets();
+    }
+    if (!res.ok) return [];
+    const data = await res.json();
+    return data.budgets || [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Upserts category budget caps on the backend.
+ */
+export async function updateBudgets(
+  budgets: { category: string; limitPaise: number }[]
+): Promise<{ category: string; limitPaise: number }[]> {
+  try {
+    const res = await fetch('/api/budgets', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ budgets }),
+      credentials: 'include',
+    });
+    if (res.status === 401) {
+      await ensureAuth();
+      return updateBudgets(budgets);
+    }
+    if (!res.ok) throw new ApiError('server', 'Failed to update budgets');
+    const data = await res.json();
+    return data.budgets || [];
+  } catch (err: any) {
+    if (err instanceof ApiError) throw err;
+    throw new ApiError('network', 'Could not sync budgets with server');
+  }
+}
