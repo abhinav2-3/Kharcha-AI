@@ -1,4 +1,4 @@
-export const ENTRY_TYPES = ['expense', 'income'] as const;
+export const ENTRY_TYPES = ['expense', 'income', 'lent', 'borrowed'] as const;
 export type EntryType = (typeof ENTRY_TYPES)[number];
 
 export const EXPENSE_CATEGORIES = [
@@ -44,7 +44,7 @@ export const PAYMENT_MODES = [
 ] as const;
 export type PaymentMode = (typeof PAYMENT_MODES)[number];
 
-export const SOURCES = ['text', 'voice'] as const;
+export const SOURCES = ['text', 'voice', 'sms'] as const;
 export type Source = (typeof SOURCES)[number];
 
 export const PARSE_STATUS = ['ok', 'failed', 'manual'] as const;

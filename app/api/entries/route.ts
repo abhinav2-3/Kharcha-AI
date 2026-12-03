@@ -125,11 +125,49 @@ export async function POST(request: NextRequest) {
             categoryHint: missingAmountItem.categoryHint,
             mode: missingAmountItem.mode,
             note: missingAmountItem.note,
+            personName: missingAmountItem.personName,
             spentAt: missingAmountItem.spentAt,
             spentOn: missingAmountItem.spentOn,
           },
         },
         { status: 422 }
+      );
+    }
+
+    // 3b. Confirmation Gate:
+    // If any parsed item is a lend/borrow or flagged as uncertain, do NOT auto-save to MongoDB.
+    // Return candidates so the client presents a user-visible confirmation step before saving.
+    const needsUserConfirm = parsedItems.some(
+      (item) =>
+        item.needsConfirmation || item.type === 'lent' || item.type === 'borrowed'
+    );
+
+    if (needsUserConfirm) {
+      const candidates = parsedItems.map((item, index) => ({
+        clientId: parsedItems.length === 1 ? clientId : `${clientId}:${index}`,
+        rawText,
+        source,
+        amount: item.amount,
+        type: item.type,
+        category: item.category,
+        categoryHint: item.categoryHint,
+        mode: item.mode,
+        note: item.note,
+        personName: item.personName,
+        needsConfirmation: item.needsConfirmation,
+        ambiguityReason: item.ambiguityReason,
+        spentAt: item.spentAt.toISOString(),
+        spentOn: item.spentOn,
+        parseStatus: item.parseStatus,
+      }));
+
+      return NextResponse.json(
+        {
+          success: true,
+          requiresConfirmation: true,
+          candidates,
+        },
+        { status: 200 }
       );
     }
 
@@ -149,6 +187,9 @@ export async function POST(request: NextRequest) {
         categoryHint: item.categoryHint,
         mode: item.mode,
         note: item.note,
+        personName: item.personName,
+        isSettled: false,
+        settledAt: null,
         spentAt: item.spentAt,
         spentOn: item.spentOn,
         parseStatus: item.parseStatus,

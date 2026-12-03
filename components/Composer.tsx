@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { ArrowUp, Mic } from 'lucide-react';
+import { ArrowUp, MessageSquareText, Mic } from 'lucide-react';
 import { useStore } from '@/lib/store';
 import { useSpeech } from '@/lib/hooks';
 import { MAX_RAW_TEXT } from '@/lib/constants';
@@ -25,7 +25,7 @@ const HINDI_EXAMPLES = [
 ];
 
 export default function Composer() {
-  const { add, draft, setDraft, settings, setSettings } = useStore();
+  const { add, draft, setDraft, settings, setSettings, setSmsSheetOpen } = useStore();
   const [text, setText] = useState('');
   const [exIdx, setExIdx] = useState(0);
   const fromVoice = useRef(false);
@@ -136,14 +136,25 @@ export default function Composer() {
               <ArrowUp size={22} strokeWidth={2.5} />
             </button>
           ) : (
-            <button
-              type="button"
-              aria-label="Speak an entry"
-              onClick={speech.start}
-              className="grid h-11 w-11 place-items-center rounded-full bg-accent text-accent-ink active:scale-95 transition-transform"
-            >
-              <Mic size={22} strokeWidth={2.3} />
-            </button>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                aria-label="Import bank SMS"
+                title="Import bank SMS"
+                onClick={() => setSmsSheetOpen(true)}
+                className="grid h-10 w-10 place-items-center rounded-full border border-line bg-tint text-ink2 hover:text-ink active:scale-95 transition-all"
+              >
+                <MessageSquareText size={18} strokeWidth={2} />
+              </button>
+              <button
+                type="button"
+                aria-label="Speak an entry"
+                onClick={speech.start}
+                className="grid h-11 w-11 place-items-center rounded-full bg-accent text-accent-ink active:scale-95 transition-transform"
+              >
+                <Mic size={22} strokeWidth={2.3} />
+              </button>
+            </div>
           )}
         </form>
       </div>

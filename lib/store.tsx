@@ -76,6 +76,12 @@ interface Store {
   budgets: CategoryBudget[];
   updateBudget: (category: string, limitPaise: number) => Promise<void>;
   updateBudgetsBulk: (items: CategoryBudget[]) => Promise<void>;
+  pendingConfirmation: api.ConfirmationCandidate[] | null;
+  setPendingConfirmation: (c: api.ConfirmationCandidate[] | null) => void;
+  confirmAndSaveEntries: (items: api.BulkEntryPayload[]) => Promise<void>;
+  toggleSettle: (clientId: string) => void;
+  smsSheetOpen: boolean;
+  setSmsSheetOpen: (open: boolean) => void;
 }
 
 const Ctx = createContext<Store | null>(null);
@@ -100,6 +106,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [loadingUser, setLoadingUser] = useState(true);
   const [nudgeActive, setNudgeActive] = useState(false);
+  const [pendingConfirmation, setPendingConfirmation] = useState<
+    api.ConfirmationCandidate[] | null
+  >(null);
+  const [smsSheetOpen, setSmsSheetOpen] = useState(false);
   const [budgets, setBudgets] = useState<CategoryBudget[]>(() => {
     if (typeof window === 'undefined') return [];
     try {
@@ -497,6 +507,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           } catch {}
         }
       } catch (err: any) {
+        // Handle confirmation gate for lend/borrow or ambiguous entries
+        if (err instanceof api.ApiNeedsConfirmationError) {
+          setEntries((prev) => prev.filter((x) => x.clientId !== e.clientId));
+          deleteLocalEntry(e.clientId);
+          setPendingConfirmation(err.candidates);
+          return;
+        }
+
         // Handle 422 MISSING_AMOUNT
         if (err instanceof api.ApiMissingAmountError) {
           // Keep a temporary entry so user can see it and edit
@@ -716,6 +734,60 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     [toast]
   );
 
+  const confirmAndSaveEntries = useCallback(
+    async (items: api.BulkEntryPayload[]) => {
+      if (items.length === 0) return;
+      const saved = await api.bulkCreateEntries(items);
+      const currentUserId = userRef.current?.userId || 'guest';
+      const syncedItems = saved.map((r) => ({ ...r, sync: 'synced' as const, fresh: true }));
+
+      await saveLocalEntries(syncedItems, currentUserId);
+      setEntries((prev) => {
+        const existingIds = new Set(prev.map((x) => x.clientId));
+        const additions = syncedItems.filter((x) => !existingIds.has(x.clientId));
+        return [...additions, ...prev];
+      });
+
+      const ids = syncedItems.map((r) => r.clientId);
+      setTimeout(() => {
+        setEntries((prev) =>
+          prev.map((x) => (ids.includes(x.clientId) ? { ...x, fresh: false } : x))
+        );
+      }, 1600);
+
+      const total = syncedItems.reduce((s, r) => s + (r.amount ?? 0), 0);
+      toast({
+        kind: 'success',
+        message:
+          syncedItems.length === 1
+            ? `Saved ${rupees(total)} • ${
+                syncedItems[0].personName ||
+                CATEGORY_META[syncedItems[0].category]?.label ||
+                'Entry'
+              }`
+            : `Imported ${syncedItems.length} entries (${rupees(total)})`,
+      });
+    },
+    [toast]
+  );
+
+  const toggleSettle = useCallback(
+    (clientId: string) => {
+      const target = entriesRef.current.find((x) => x.clientId === clientId);
+      if (!target) return;
+      const nextSettled = !target.isSettled;
+      const nextSettledAt = nextSettled ? new Date().toISOString() : null;
+      update(clientId, { isSettled: nextSettled, settledAt: nextSettledAt });
+      toast({
+        kind: 'success',
+        message: nextSettled
+          ? `Marked settled with ${target.personName || 'person'}`
+          : `Reopened with ${target.personName || 'person'}`,
+      });
+    },
+    [toast, update]
+  );
+
   const clearAll = useCallback(() => setEntries([]), []);
 
   const loginGoogle = useCallback(
@@ -796,6 +868,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     budgets,
     updateBudget,
     updateBudgetsBulk,
+    pendingConfirmation,
+    setPendingConfirmation,
+    confirmAndSaveEntries,
+    toggleSettle,
+    smsSheetOpen,
+    setSmsSheetOpen,
   };
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

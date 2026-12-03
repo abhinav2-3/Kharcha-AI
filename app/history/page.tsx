@@ -168,6 +168,8 @@ export default function HistoryPage() {
       { label: 'All', f: { kind: 'all' } },
       { label: 'Expenses', f: { kind: 'expense' } },
       { label: 'Income', f: { kind: 'income' } },
+      { label: 'Lent', f: { kind: 'lent' } },
+      { label: 'Borrowed', f: { kind: 'borrowed' } },
       ...topCats.map((c) => ({
         label: CATEGORY_META[c]?.label || c,
         f: { kind: 'category', category: c } as Filter,
@@ -189,10 +191,12 @@ export default function HistoryPage() {
     return sorted.filter((e) => {
       if (filter.kind === 'expense' && e.type !== 'expense') return false;
       if (filter.kind === 'income' && e.type !== 'income') return false;
+      if (filter.kind === 'lent' && e.type !== 'lent') return false;
+      if (filter.kind === 'borrowed' && e.type !== 'borrowed') return false;
       if (filter.kind === 'category' && e.category !== filter.category) return false;
       if (
         needle &&
-        !`${e.note ?? ''} ${e.rawText} ${CATEGORY_META[e.category]?.label || ''}`
+        !`${e.personName ?? ''} ${e.note ?? ''} ${e.rawText} ${CATEGORY_META[e.category]?.label || ''}`
           .toLowerCase()
           .includes(needle)
       ) {

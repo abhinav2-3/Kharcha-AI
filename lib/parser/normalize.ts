@@ -62,7 +62,10 @@ export function normalizeParsedItem(
   }
 
   // 2. Type
-  const type = raw.type === 'income' ? 'income' : 'expense';
+  const type =
+    raw.type === 'income' || raw.type === 'lent' || raw.type === 'borrowed'
+      ? raw.type
+      : 'expense';
 
   // 3. Category reconciliation
   let category = (raw.category || '').toLowerCase().trim();
@@ -76,7 +79,7 @@ export function normalizeParsedItem(
       }
       category = DEFAULT_EXPENSE_CATEGORY;
     }
-  } else {
+  } else if (type === 'income') {
     // type === 'income'
     const isKnownIncome = (INCOME_CATEGORIES as readonly string[]).includes(category);
     if (!isKnownIncome) {
@@ -85,6 +88,9 @@ export function normalizeParsedItem(
       }
       category = DEFAULT_INCOME_CATEGORY;
     }
+  } else {
+    // lent / borrowed keep default category so regular expense/income category stats remain untouched
+    category = type === 'lent' ? DEFAULT_EXPENSE_CATEGORY : DEFAULT_INCOME_CATEGORY;
   }
 
   // 4. Date & Timezone (Asia/Kolkata) Resolution
@@ -117,9 +123,15 @@ export function normalizeParsedItem(
     mode = 'cash';
   }
 
-  // 6. Note (sanitized against formula injection)
+  // 6. Note & Person Name (sanitized against formula injection)
   const sanitizedNote = sanitizeText(raw.note);
   const note = sanitizedNote ? capitalize(sanitizedNote) : null;
+
+  const sanitizedPerson = sanitizeText(raw.personName);
+  const personName = sanitizedPerson ? capitalize(sanitizedPerson) : null;
+
+  const needsConfirmation = Boolean(raw.needsConfirmation) || type === 'lent' || type === 'borrowed';
+  const ambiguityReason = sanitizeText(raw.ambiguityReason);
 
   return {
     amount: amountPaise,
@@ -128,6 +140,9 @@ export function normalizeParsedItem(
     categoryHint,
     mode,
     note,
+    personName,
+    needsConfirmation,
+    ambiguityReason,
     spentAt,
     spentOn,
     parseStatus,

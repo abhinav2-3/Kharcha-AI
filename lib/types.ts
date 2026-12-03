@@ -15,6 +15,10 @@ export interface Entry {
   categoryHint?: string | null;
   mode: PaymentMode;
   note?: string | null;
+  personName?: string | null;
+  isSettled?: boolean;
+  settledAt?: string | null;
+  referenceNumber?: string | null;
   spentAt: string; // ISO date string
   spentOn: string; // YYYY-MM-DD (IST)
   parseStatus: ParseStatus;
@@ -30,6 +34,8 @@ export type Filter =
   | { kind: 'all' }
   | { kind: 'expense' }
   | { kind: 'income' }
+  | { kind: 'lent' }
+  | { kind: 'borrowed' }
   | { kind: 'category'; category: AnyCategory };
 
 export interface Settings {

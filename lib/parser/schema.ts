@@ -54,6 +54,23 @@ export const RawLLMItemSchema = z.object({
     .nullable()
     .optional()
     .catch(null),
+  personName: z
+    .string()
+    .max(100)
+    .nullable()
+    .optional()
+    .catch(null),
+  needsConfirmation: z
+    .boolean()
+    .optional()
+    .default(false)
+    .catch(false),
+  ambiguityReason: z
+    .string()
+    .max(200)
+    .nullable()
+    .optional()
+    .catch(null),
 });
 
 export const ParserOutputSchema = z.object({

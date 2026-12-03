@@ -1,4 +1,6 @@
 import {
+  ArrowDownLeft,
+  ArrowUpRight,
   Banknote,
   Building2,
   Clapperboard,
@@ -25,7 +27,7 @@ import {
   Zap,
   type LucideIcon,
 } from 'lucide-react';
-import type { AnyCategory, PaymentMode } from './constants';
+import type { AnyCategory, EntryType, PaymentMode } from './constants';
 
 export const CATEGORY_META: Record<AnyCategory, { label: string; icon: LucideIcon }> = {
   food: { label: 'Food & drinks', icon: Coffee },
@@ -91,6 +93,24 @@ export const MODE_META: Record<
     color: '#64748b',
     bgColor: 'rgba(100, 116, 139, 0.12)',
     icon: Wallet,
+  },
+};
+
+export const LEND_BORROW_META: Record<
+  Extract<EntryType, 'lent' | 'borrowed'>,
+  { label: string; shortLabel: string; settledLabel: string; icon: LucideIcon }
+> = {
+  lent: {
+    label: 'Money Lent',
+    shortLabel: 'Lent',
+    settledLabel: 'Received back',
+    icon: ArrowUpRight,
+  },
+  borrowed: {
+    label: 'Money Borrowed',
+    shortLabel: 'Borrowed',
+    settledLabel: 'Paid back',
+    icon: ArrowDownLeft,
   },
 };
 

@@ -25,6 +25,10 @@ export interface IEntry extends Document {
   categoryHint?: string | null;
   mode: PaymentMode;
   note?: string | null;
+  personName?: string | null;
+  isSettled: boolean;
+  settledAt?: Date | null;
+  referenceNumber?: string | null;
   spentAt: Date;
   spentOn: string; // YYYY-MM-DD (IST)
   parseStatus: ParseStatus;
@@ -99,6 +103,35 @@ const EntrySchema = new Schema<IEntry>(
       required: true,
     },
     note: {
+      type: String,
+      maxlength: 100,
+      default: null,
+      trim: true,
+    },
+    personName: {
+      type: String,
+      maxlength: 100,
+      default: null,
+      trim: true,
+      validate: {
+        validator: function (this: IEntry, val: string | null) {
+          if (this.type === 'lent' || this.type === 'borrowed') {
+            return typeof val === 'string' && val.trim().length > 0;
+          }
+          return true;
+        },
+        message: 'personName is required for lent and borrowed entries',
+      },
+    },
+    isSettled: {
+      type: Boolean,
+      default: false,
+    },
+    settledAt: {
+      type: Date,
+      default: null,
+    },
+    referenceNumber: {
       type: String,
       maxlength: 100,
       default: null,

@@ -1,7 +1,7 @@
 'use client';
 import { AlertCircle, CloudOff, Loader2, RefreshCw } from 'lucide-react';
 import type { Entry } from '@/lib/types';
-import { CATEGORY_META, MODE_META } from '@/lib/meta';
+import { CATEGORY_META, LEND_BORROW_META, MODE_META } from '@/lib/meta';
 import { capitalize, dayLabel, rupees, timeLabel } from '@/lib/format';
 import { useStore } from '@/lib/store';
 import CategoryChip from './CategoryChip';
@@ -78,20 +78,38 @@ export default function EntryRow({
 
   // 4. Normal Synced Entry
   const isIncome = e.type === 'income';
+  const isLendBorrow = e.type === 'lent' || e.type === 'borrowed';
+  const lbMeta = isLendBorrow ? LEND_BORROW_META[e.type as 'lent' | 'borrowed'] : null;
+  const LbIcon = lbMeta?.icon;
   const meta = CATEGORY_META[e.category] || CATEGORY_META.other;
   const modeMeta = MODE_META[e.mode] || MODE_META.cash;
   const ModeIcon = modeMeta.icon;
-  const title = capitalize(e.note || meta.label);
+  const title = isLendBorrow
+    ? capitalize(e.personName || e.note || lbMeta?.label || 'Person')
+    : capitalize(e.note || meta.label);
 
   return (
     <button
       onClick={() => setEditingId(e.clientId)}
       className={`${base} hover:bg-tint/60 active:bg-tint ${e.fresh ? 'anim-settle' : ''}`}
     >
-      <CategoryChip category={e.category} />
+      {isLendBorrow && LbIcon ? (
+        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-[14px] bg-tint text-ink">
+          <LbIcon size={18} strokeWidth={2} />
+        </span>
+      ) : (
+        <CategoryChip category={e.category} />
+      )}
 
       <div className="min-w-0 flex-1">
-        <p className="truncate text-[16px] font-medium text-ink">{title}</p>
+        <div className="flex items-center gap-2">
+          <p className="truncate text-[16px] font-medium text-ink">{title}</p>
+          {isLendBorrow && e.isSettled && (
+            <span className="shrink-0 rounded-full border border-line bg-tint px-2 py-0.5 text-[11px] font-semibold text-ink2">
+              Settled
+            </span>
+          )}
+        </div>
         <div className="mt-0.5 flex items-center gap-2 text-[13px] text-ink2">
           {e.sync === 'pending' ? (
             <span className="inline-flex items-center gap-1.5 text-muted font-medium">
@@ -100,6 +118,12 @@ export default function EntryRow({
             </span>
           ) : (
             <>
+              {isLendBorrow && lbMeta && (
+                <>
+                  <span className="font-medium text-ink2">{lbMeta.shortLabel}</span>
+                  <span>•</span>
+                </>
+              )}
               {showDay && (
                 <>
                   <span>{dayLabel(e.spentOn)}</span>
@@ -123,10 +147,10 @@ export default function EntryRow({
 
       <span
         className={`num text-[17px] font-semibold tracking-tight ${
-          isIncome ? 'text-income' : 'text-ink'
-        }`}
+          isIncome || e.type === 'borrowed' ? 'text-income' : 'text-ink'
+        } ${isLendBorrow && e.isSettled ? 'line-through opacity-55' : ''}`}
       >
-        {isIncome ? '+' : ''}
+        {isIncome || e.type === 'borrowed' ? '+' : ''}
         {rupees(e.amount)}
       </span>
     </button>

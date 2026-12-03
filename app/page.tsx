@@ -24,6 +24,7 @@ import GoogleSignInButton from '@/components/GoogleSignInButton';
 import AddIncomeSheet from '@/components/AddIncomeSheet';
 import BudgetSetupCard from '@/components/BudgetSetupCard';
 import BudgetBars from '@/components/charts/BudgetBars';
+import LendBorrowCard from '@/components/LendBorrowCard';
 
 const DailyChart = dynamic(() => import('@/components/charts/DailyChart'), {
   ssr: false,
@@ -56,6 +57,12 @@ export default function HomePage() {
 
   const spent = serverHasMore ? serverStats.totals.expense.paise : localTotals.spent;
   const income = serverHasMore ? serverStats.totals.income.paise : localTotals.income;
+  const balance = serverHasMore
+    ? income -
+      spent +
+      (serverStats?.lendBorrow?.toPayBackPaise ?? 0) -
+      (serverStats?.lendBorrow?.toReceivePaise ?? 0)
+    : localTotals.balance;
 
   const prevSoFar = useMemo(
     () =>
@@ -186,7 +193,7 @@ export default function HomePage() {
             <dt className="text-[12.5px] text-ink2 font-medium">Remaining Balance</dt>
             <dd className="num mt-0.5 text-[17px] font-semibold text-ink">
               {loaded
-                ? `${income - spent < 0 ? '-' : ''}${rupees(Math.abs(income - spent))}`
+                ? `${balance < 0 ? '-' : ''}${rupees(Math.abs(balance))}`
                 : '—'}
             </dd>
           </div>
@@ -289,6 +296,9 @@ export default function HomePage() {
               <CategoryBars rows={cats} limit={4} />
             </Section>
           )}
+
+          {/* Lend & Borrow Summary Widget (separate from regular categories) */}
+          <LendBorrowCard />
 
           {/* Recent list */}
           <Section title="Recent Activity" href="/history" pad={false}>

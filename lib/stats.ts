@@ -22,14 +22,62 @@ export const inMonth = (es: Entry[], m: string) =>
 export function totals(es: Entry[]) {
   let spent = 0;
   let income = 0;
+  let unsettledLent = 0;
+  let unsettledBorrowed = 0;
   for (const e of es) {
     if (e.type === 'income') {
       income += e.amount ?? 0;
-    } else {
+    } else if (e.type === 'expense') {
       spent += e.amount ?? 0;
+    } else if (e.type === 'lent' && !e.isSettled) {
+      unsettledLent += e.amount ?? 0;
+    } else if (e.type === 'borrowed' && !e.isSettled) {
+      unsettledBorrowed += e.amount ?? 0;
     }
   }
-  return { spent, income };
+  const balance = income - spent + unsettledBorrowed - unsettledLent;
+  return { spent, income, unsettledLent, unsettledBorrowed, balance };
+}
+
+export interface LendBorrowSummary {
+  toReceivePaise: number;
+  toPayBackPaise: number;
+  receivePeopleCount: number;
+  payBackPeopleCount: number;
+  unsettledLentEntries: Entry[];
+  unsettledBorrowedEntries: Entry[];
+}
+
+export function lendBorrowSummary(es: Entry[]): LendBorrowSummary {
+  let toReceivePaise = 0;
+  let toPayBackPaise = 0;
+  const receivePeople = new Set<string>();
+  const payBackPeople = new Set<string>();
+  const unsettledLentEntries: Entry[] = [];
+  const unsettledBorrowedEntries: Entry[] = [];
+
+  for (const e of es) {
+    if (!counted(e) || e.isSettled) continue;
+    const personKey = (e.personName || e.note || 'unknown').trim().toLowerCase();
+    if (e.type === 'lent') {
+      toReceivePaise += e.amount ?? 0;
+      receivePeople.add(personKey);
+      unsettledLentEntries.push(e);
+    } else if (e.type === 'borrowed') {
+      toPayBackPaise += e.amount ?? 0;
+      payBackPeople.add(personKey);
+      unsettledBorrowedEntries.push(e);
+    }
+  }
+
+  return {
+    toReceivePaise,
+    toPayBackPaise,
+    receivePeopleCount: receivePeople.size,
+    payBackPeopleCount: payBackPeople.size,
+    unsettledLentEntries,
+    unsettledBorrowedEntries,
+  };
 }
 
 export interface PeriodPoint {

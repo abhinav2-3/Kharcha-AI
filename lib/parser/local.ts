@@ -281,12 +281,18 @@ export function parseLocalExpense(
       ? Math.round(amountRupees * 100)
       : null;
 
-  // 2. Entry Type (Expense vs Income)
+  // 2. Entry Type (Expense vs Income vs Lent vs Borrowed)
   let type: EntryType = 'expense';
-  for (const trigger of INCOME_TRIGGERS) {
-    if (new RegExp(`\\b${trigger}\\b`, 'i').test(lower)) {
-      type = 'income';
-      break;
+  if (/\b(lent|loaned|udhaar\s*diya|udhaar\s*diye|udhar\s*diya|udhar\s*diye)\b/i.test(lower)) {
+    type = 'lent';
+  } else if (/\b(borrowed|udhaar\s*liya|udhaar\s*liye|udhar\s*liya|udhar\s*liye)\b/i.test(lower)) {
+    type = 'borrowed';
+  } else {
+    for (const trigger of INCOME_TRIGGERS) {
+      if (new RegExp(`\\b${trigger}\\b`, 'i').test(lower)) {
+        type = 'income';
+        break;
+      }
     }
   }
 

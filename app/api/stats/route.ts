@@ -82,8 +82,13 @@ export async function GET(request: NextRequest) {
               },
             },
           ],
-          // 2. Spending / Income by Category
+          // 2. Spending / Income by Category (strictly expense & income, preserving existing behavior)
           byCategory: [
+            {
+              $match: {
+                type: { $in: ['expense', 'income'] },
+              },
+            },
             {
               $group: {
                 _id: {
@@ -96,8 +101,13 @@ export async function GET(request: NextRequest) {
             },
             { $sort: { totalPaise: -1 } },
           ],
-          // 3. Daily Breakdown for Charts
+          // 3. Daily Breakdown for Charts (strictly expense & income)
           byDay: [
+            {
+              $match: {
+                type: { $in: ['expense', 'income'] },
+              },
+            },
             {
               $group: {
                 _id: {
@@ -109,6 +119,22 @@ export async function GET(request: NextRequest) {
               },
             },
             { $sort: { '_id.spentOn': 1 } },
+          ],
+          // 4. Additive Unsettled Lend / Borrow Summary
+          lendBorrow: [
+            {
+              $match: {
+                type: { $in: ['lent', 'borrowed'] },
+                isSettled: { $ne: true },
+              },
+            },
+            {
+              $group: {
+                _id: '$type',
+                totalPaise: { $sum: '$amount' },
+                people: { $addToSet: { $toLower: '$personName' } },
+              },
+            },
           ],
         },
       },
@@ -158,6 +184,14 @@ export async function GET(request: NextRequest) {
       })
     );
 
+    const rawLendBorrow = (aggregationResult?.lendBorrow || []) as {
+      _id: 'lent' | 'borrowed';
+      totalPaise: number;
+      people: (string | null)[];
+    }[];
+    const lentGroup = rawLendBorrow.find((x) => x._id === 'lent');
+    const borrowedGroup = rawLendBorrow.find((x) => x._id === 'borrowed');
+
     return NextResponse.json({
       success: true,
       range: {
@@ -169,6 +203,12 @@ export async function GET(request: NextRequest) {
         totals,
         byCategory,
         byDay,
+        lendBorrow: {
+          toReceivePaise: lentGroup?.totalPaise || 0,
+          toPayBackPaise: borrowedGroup?.totalPaise || 0,
+          receivePeopleCount: (lentGroup?.people || []).filter(Boolean).length,
+          payBackPeopleCount: (borrowedGroup?.people || []).filter(Boolean).length,
+        },
       },
     });
   } catch (error) {

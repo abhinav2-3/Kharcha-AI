@@ -1,4 +1,6 @@
-import type { Entry, GoogleAuthResponse, Source, UserProfile } from './types';
+import type { AnyCategory, EntryType, PaymentMode, Source } from './constants';
+import type { Entry, GoogleAuthResponse, UserProfile } from './types';
+import type { SmsParseCandidate } from './sms/types';
 
 export class ApiError extends Error {
   constructor(
@@ -21,6 +23,59 @@ export class ApiMissingAmountError extends Error {
     super(message);
     this.name = 'ApiMissingAmountError';
   }
+}
+
+export interface ConfirmationCandidate {
+  clientId: string;
+  rawText: string;
+  source: Source;
+  amount: number | null;
+  type: EntryType;
+  category: AnyCategory;
+  categoryHint?: string | null;
+  mode: PaymentMode;
+  note: string | null;
+  personName: string | null;
+  needsConfirmation: boolean;
+  ambiguityReason: string | null;
+  spentAt: string;
+  spentOn: string;
+  parseStatus: 'ok' | 'failed' | 'manual';
+}
+
+export class ApiNeedsConfirmationError extends Error {
+  constructor(public candidates: ConfirmationCandidate[]) {
+    super('Entry requires user confirmation before saving');
+    this.name = 'ApiNeedsConfirmationError';
+  }
+}
+
+function mapApiEntry(e: any): Entry {
+  return {
+    _id: e._id,
+    clientId: e.clientId,
+    rawText: e.rawText,
+    source: e.source,
+    amount: e.amount,
+    type: e.type,
+    category: e.category,
+    categoryHint: e.categoryHint,
+    mode: e.mode,
+    note: e.note,
+    personName: e.personName ?? null,
+    isSettled: Boolean(e.isSettled),
+    settledAt: e.settledAt
+      ? typeof e.settledAt === 'string'
+        ? e.settledAt
+        : new Date(e.settledAt).toISOString()
+      : null,
+    referenceNumber: e.referenceNumber ?? null,
+    spentAt: typeof e.spentAt === 'string' ? e.spentAt : new Date(e.spentAt).toISOString(),
+    spentOn: e.spentOn,
+    parseStatus: e.parseStatus,
+    createdAt: typeof e.createdAt === 'string' ? e.createdAt : new Date(e.createdAt).toISOString(),
+    sync: 'synced',
+  };
 }
 
 /**
@@ -75,23 +130,7 @@ export async function listEntries(params?: {
     }
 
     const data = await res.json();
-    return (data.entries || []).map((e: any) => ({
-      _id: e._id,
-      clientId: e.clientId,
-      rawText: e.rawText,
-      source: e.source,
-      amount: e.amount,
-      type: e.type,
-      category: e.category,
-      categoryHint: e.categoryHint,
-      mode: e.mode,
-      note: e.note,
-      spentAt: typeof e.spentAt === 'string' ? e.spentAt : new Date(e.spentAt).toISOString(),
-      spentOn: e.spentOn,
-      parseStatus: e.parseStatus,
-      createdAt: typeof e.createdAt === 'string' ? e.createdAt : new Date(e.createdAt).toISOString(),
-      sync: 'synced',
-    }));
+    return (data.entries || []).map(mapApiEntry);
   } catch (err: any) {
     if (err instanceof ApiError) throw err;
     throw new ApiError('network', 'Network error while fetching entries.');
@@ -132,6 +171,10 @@ export async function createEntries(payload: {
       );
     }
 
+    if (res.ok && json.requiresConfirmation && Array.isArray(json.candidates)) {
+      throw new ApiNeedsConfirmationError(json.candidates);
+    }
+
     if (!res.ok) {
       if (res.status === 429) {
         throw new ApiError('ratelimit', json.message || 'Too many requests. Please wait a moment.');
@@ -145,27 +188,88 @@ export async function createEntries(payload: {
       throw new ApiError('server', json.error || 'Server error while parsing expense.');
     }
 
-    return (json.entries || []).map((e: any) => ({
-      _id: e._id,
-      clientId: e.clientId,
-      rawText: e.rawText,
-      source: e.source,
-      amount: e.amount,
-      type: e.type,
-      category: e.category,
-      categoryHint: e.categoryHint,
-      mode: e.mode,
-      note: e.note,
-      spentAt: typeof e.spentAt === 'string' ? e.spentAt : new Date(e.spentAt).toISOString(),
-      spentOn: e.spentOn,
-      parseStatus: e.parseStatus,
-      createdAt: typeof e.createdAt === 'string' ? e.createdAt : new Date(e.createdAt).toISOString(),
-      sync: 'synced',
-    }));
+    return (json.entries || []).map(mapApiEntry);
   } catch (err: any) {
-    if (err instanceof ApiMissingAmountError || err instanceof ApiError) {
+    if (
+      err instanceof ApiMissingAmountError ||
+      err instanceof ApiNeedsConfirmationError ||
+      err instanceof ApiError
+    ) {
       throw err;
     }
+    throw new ApiError('network', 'Cannot connect to server. Check your connection.');
+  }
+}
+
+export interface BulkEntryPayload {
+  clientId: string;
+  rawText: string;
+  source: Source;
+  amountPaise: number;
+  type: EntryType;
+  category: AnyCategory;
+  categoryHint?: string | null;
+  mode: PaymentMode;
+  note?: string | null;
+  personName?: string | null;
+  isSettled?: boolean;
+  referenceNumber?: string | null;
+  spentAt?: string;
+  spentOn: string;
+  parseStatus?: 'ok' | 'manual';
+}
+
+export async function bulkCreateEntries(entries: BulkEntryPayload[]): Promise<Entry[]> {
+  try {
+    const res = await fetch('/api/entries/bulk', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ entries }),
+      credentials: 'include',
+    });
+
+    if (res.status === 401) {
+      await ensureAuth();
+      return bulkCreateEntries(entries);
+    }
+
+    const json = await res.json().catch(() => null);
+    if (!res.ok) {
+      throw new ApiError('server', json?.error || 'Failed to save entries.');
+    }
+
+    return (json?.entries || []).map(mapApiEntry);
+  } catch (err: any) {
+    if (err instanceof ApiError) throw err;
+    throw new ApiError('network', 'Cannot connect to server. Check your connection.');
+  }
+}
+
+export async function parseSmsMessages(rawText: string): Promise<SmsParseCandidate[]> {
+  try {
+    const res = await fetch('/api/sms/parse', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ rawText }),
+      credentials: 'include',
+    });
+
+    if (res.status === 401) {
+      await ensureAuth();
+      return parseSmsMessages(rawText);
+    }
+
+    const json = await res.json().catch(() => null);
+    if (!res.ok) {
+      if (res.status === 429) {
+        throw new ApiError('ratelimit', json?.message || 'Too many requests. Please wait.');
+      }
+      throw new ApiError('server', json?.error || 'Failed to parse SMS messages.');
+    }
+
+    return json?.candidates || [];
+  } catch (err: any) {
+    if (err instanceof ApiError) throw err;
     throw new ApiError('network', 'Cannot connect to server. Check your connection.');
   }
 }
@@ -264,6 +368,10 @@ export async function updateEntry(
     if (patch.categoryHint !== undefined) body.categoryHint = patch.categoryHint;
     if (patch.mode !== undefined) body.mode = patch.mode;
     if (patch.note !== undefined) body.note = patch.note;
+    if (patch.personName !== undefined) body.personName = patch.personName;
+    if (patch.isSettled !== undefined) body.isSettled = patch.isSettled;
+    if (patch.settledAt !== undefined) body.settledAt = patch.settledAt;
+    if (patch.referenceNumber !== undefined) body.referenceNumber = patch.referenceNumber;
     if (patch.spentAt !== undefined) body.spentAt = patch.spentAt;
     if (patch.spentOn !== undefined) body.spentOn = patch.spentOn;
     if (patch.rawText !== undefined) body.rawText = patch.rawText;
@@ -285,24 +393,7 @@ export async function updateEntry(
 
     const json = await res.json();
     if (json.entry) {
-      const e = json.entry;
-      return {
-        _id: e._id,
-        clientId: e.clientId,
-        rawText: e.rawText,
-        source: e.source,
-        amount: e.amount,
-        type: e.type,
-        category: e.category,
-        categoryHint: e.categoryHint,
-        mode: e.mode,
-        note: e.note,
-        spentAt: typeof e.spentAt === 'string' ? e.spentAt : new Date(e.spentAt).toISOString(),
-        spentOn: e.spentOn,
-        parseStatus: e.parseStatus,
-        createdAt: typeof e.createdAt === 'string' ? e.createdAt : new Date(e.createdAt).toISOString(),
-        sync: 'synced',
-      };
+      return mapApiEntry(json.entry);
     }
     return null;
   } catch (err) {

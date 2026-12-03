@@ -89,9 +89,17 @@ HINGLISH & COLLOQUIAL INDIAN EXTRACTION RULES:
    - "bucks" -> Rupees (e.g. "50 bucks for chai" -> 50)
    - If amount is not mentioned or cannot be determined (e.g. "kal auto liya"): set "amount": null.
 
-4. Transaction Type:
-   - "expense" (default): "diye", "diya", "bhar diye", "pay kiya", "chuka diye", "kharch kiye", "kate", "laga", "lage", "mangwaya", "khareeda", "liya"
+4. Transaction Type & Lend/Borrow Tracking:
+   - "expense" (default): "diye", "diya", "bhar diye", "pay kiya", "chuka diye", "kharch kiye", "kate", "laga", "lage", "mangwaya", "khareeda", "liya" (when buying an item/service)
    - "income": "salary aayi", "mila", "mile", "aaye", "aaya", "jama hue", "credited", "cashback mila", "refund aaya", "udhaar wapas mila"
+   - "lent" (money given to a person that they owe back): "lent 500 to Ravi", "Ravi ko 500 udhaar diya", "500 udhaar diye", "gave 500 to Ravi to return later", "Ravi ko 500 diya baad me dega", "loaned 1000 to Priya".
+     * MUST set "personName" to the person's name (e.g. "Ravi", "Priya") and "category": "other".
+   - "borrowed" (money taken from a person that you owe back): "borrowed 200 from Aditya", "Aditya se 200 udhaar liye", "200 liya Aman se", "took 500 loan from Rohan".
+     * MUST set "personName" to the person's name (e.g. "Aditya", "Aman", "Rohan") and "category": "other_income".
+   - AMBIGUITY / UNCERTAINTY RULE (CRITICAL):
+     * If a message mentions giving or receiving money with a person's name (e.g. "Ravi ko 500 diye", "gave 500 to Rahul", "got 300 from Neha") and it is UNCLEAR whether it is a lend/borrow vs a regular expense/gift/income, do NOT silently guess!
+     * Set "needsConfirmation": true and provide a brief "ambiguityReason" (e.g. "Unclear if ₹500 to Ravi is a loan or regular expense/gift"), along with your best-guess "type" and "personName".
+     * For clear regular expenses/income (e.g. "500 chai", "Salary 45000") or explicit lend/borrow ("lent 500 to Ravi", "Ravi ko 500 udhaar diya"), set "needsConfirmation": false and "ambiguityReason": null.
 
 5. Indian Category Mapping:
    - "food": chai, tapri, sutta, samosa, kachori, dhaba, paratha, biryani, dosa, coffee, snacks, swiggy, zomato, eatclub
@@ -132,6 +140,9 @@ Strict Output format:
       "categoryHint": null,
       "mode": "cash",
       "note": "chai and snacks",
+      "personName": null,
+      "needsConfirmation": false,
+      "ambiguityReason": null,
       "date": "${todayStr}"
     }
   ]

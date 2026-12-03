@@ -4,6 +4,8 @@ import type { ReactNode } from 'react';
 import BottomNav from './BottomNav';
 import Composer from './Composer';
 import EntrySheet from './EntrySheet';
+import ConfirmEntrySheet from './ConfirmEntrySheet';
+import SmsImportSheet from './SmsImportSheet';
 import OfflineBanner from './OfflineBanner';
 import Toasts from './Toasts';
 
@@ -27,6 +29,8 @@ export default function Shell({ children }: { children: ReactNode }) {
       {showComposer && <Composer />}
       <BottomNav />
       <EntrySheet />
+      <ConfirmEntrySheet />
+      <SmsImportSheet />
     </div>
   );
 }

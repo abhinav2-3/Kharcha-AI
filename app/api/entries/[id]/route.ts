@@ -76,6 +76,10 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
           categoryHint: data.categoryHint || null,
           mode: data.mode || 'cash',
           note: data.note || null,
+          personName: data.personName || null,
+          isSettled: data.isSettled ?? false,
+          settledAt: data.isSettled ? new Date() : null,
+          referenceNumber: data.referenceNumber || null,
           spentAt,
           spentOn,
           parseStatus: 'manual',
@@ -111,6 +115,16 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     if (data.categoryHint !== undefined) entry.categoryHint = data.categoryHint;
     if (data.mode !== undefined) entry.mode = data.mode;
     if (data.note !== undefined) entry.note = data.note;
+    if (data.personName !== undefined) entry.personName = data.personName;
+    if (data.referenceNumber !== undefined) entry.referenceNumber = data.referenceNumber;
+    if (data.isSettled !== undefined) {
+      entry.isSettled = data.isSettled;
+      entry.settledAt = data.isSettled
+        ? data.settledAt
+          ? new Date(data.settledAt)
+          : new Date()
+        : null;
+    }
 
     // Update Dates
     if (data.spentAt !== undefined) {

@@ -1,9 +1,10 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { Mic, Trash2, X } from 'lucide-react';
+import { Check, Mic, Trash2, X } from 'lucide-react';
 import { useStore } from '@/lib/store';
 import type { Entry } from '@/lib/types';
 import {
+  ENTRY_TYPES,
   EXPENSE_CATEGORIES,
   INCOME_CATEGORIES,
   PAYMENT_MODES,
@@ -34,6 +35,8 @@ function Form({ entry, onClose }: { entry: Entry; onClose: () => void }) {
   const [mode, setMode] = useState<PaymentMode>(entry.mode || 'cash');
   const [date, setDate] = useState(entry.spentOn || today);
   const [note, setNote] = useState(entry.note || '');
+  const [personName, setPersonName] = useState(entry.personName || '');
+  const [isSettled, setIsSettled] = useState(Boolean(entry.isSettled));
   const [touched, setTouched] = useState(false);
   const amountRef = useRef<HTMLInputElement>(null);
 
@@ -65,10 +68,22 @@ function Form({ entry, onClose }: { entry: Entry; onClose: () => void }) {
     ? 'Date cannot be in the future.'
     : null;
 
-  const isValid = !amountError && !dateError;
+  const isLendBorrow = type === 'lent' || type === 'borrowed';
+  const personError =
+    isLendBorrow && !personName.trim() ? 'Person name is required.' : null;
+
+  const isValid = !amountError && !dateError && !personError;
 
   const handleTypeChange = (t: EntryType) => {
     setType(t);
+    if (t === 'lent') {
+      setCategory('other');
+      return;
+    }
+    if (t === 'borrowed') {
+      setCategory('other_income');
+      return;
+    }
     const allowed = (t === 'income' ? INCOME_CATEGORIES : EXPENSE_CATEGORIES) as readonly string[];
     if (!allowed.includes(category)) {
       setCategory(t === 'income' ? 'other_income' : 'other');
@@ -84,6 +99,14 @@ function Form({ entry, onClose }: { entry: Entry; onClose: () => void }) {
       type,
       category,
       mode,
+      personName: isLendBorrow
+        ? capitalize(personName.trim())
+        : personName.trim() || null,
+      isSettled: isLendBorrow ? isSettled : false,
+      settledAt:
+        isLendBorrow && isSettled
+          ? entry.settledAt || new Date().toISOString()
+          : null,
       note: note.trim() ? capitalize(note.trim()) : null,
       spentOn: date,
       spentAt:
@@ -137,30 +160,71 @@ function Form({ entry, onClose }: { entry: Entry; onClose: () => void }) {
           )}
 
           {/* Type Toggle */}
-          <div className="grid grid-cols-2 rounded-xl bg-tint p-1">
-            <button
-              type="button"
-              onClick={() => handleTypeChange('expense')}
-              className={`rounded-lg py-2 text-[14px] font-semibold transition-all ${
-                type === 'expense'
-                  ? 'bg-surface text-ink shadow-sm'
-                  : 'text-ink2 hover:text-ink'
-              }`}
-            >
-              Expense
-            </button>
-            <button
-              type="button"
-              onClick={() => handleTypeChange('income')}
-              className={`rounded-lg py-2 text-[14px] font-semibold transition-all ${
-                type === 'income'
-                  ? 'bg-surface text-income shadow-sm'
-                  : 'text-ink2 hover:text-ink'
-              }`}
-            >
-              Income
-            </button>
+          <div className="grid grid-cols-4 gap-1 rounded-xl bg-tint p-1">
+            {ENTRY_TYPES.map((t) => (
+              <button
+                key={t}
+                type="button"
+                onClick={() => handleTypeChange(t)}
+                className={`rounded-lg py-2 text-[13px] font-semibold capitalize transition-all ${
+                  type === t
+                    ? t === 'income'
+                      ? 'bg-surface text-income shadow-sm'
+                      : 'bg-surface text-ink shadow-sm'
+                    : 'text-ink2 hover:text-ink'
+                }`}
+              >
+                {t}
+              </button>
+            ))}
           </div>
+
+          {/* Person Name & Settlement (for Lent / Borrowed) */}
+          {isLendBorrow && (
+            <div className="space-y-3 rounded-2xl border border-line bg-bg p-3.5">
+              <div>
+                <label
+                  htmlFor="edit-person"
+                  className="mb-1.5 block text-[13px] font-medium text-ink2"
+                >
+                  Person Name *
+                </label>
+                <input
+                  id="edit-person"
+                  type="text"
+                  maxLength={100}
+                  value={personName}
+                  onChange={(e) => setPersonName(e.target.value)}
+                  placeholder="e.g. Ravi, Aditya"
+                  className="h-11 w-full rounded-xl border border-line bg-surface px-3 text-[15px] text-ink outline-none focus:border-s1"
+                />
+                {touched && personError && (
+                  <p className="mt-1 text-[12px] font-medium text-danger">{personError}</p>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setIsSettled((v) => !v)}
+                className={`flex w-full items-center justify-between rounded-xl border px-3.5 py-2.5 text-[14px] font-medium transition-colors ${
+                  isSettled
+                    ? 'border-ink bg-accent text-accent-ink'
+                    : 'border-line bg-surface text-ink hover:bg-tint'
+                }`}
+              >
+                <span>
+                  {isSettled
+                    ? type === 'lent'
+                      ? 'Settled (Received back)'
+                      : 'Settled (Paid back)'
+                    : type === 'lent'
+                    ? 'Mark as received back'
+                    : 'Mark as paid back'}
+                </span>
+                <Check size={16} className={isSettled ? 'opacity-100' : 'opacity-30'} />
+              </button>
+            </div>
+          )}
 
           {/* Amount Input */}
           <div>
@@ -188,32 +252,34 @@ function Form({ entry, onClose }: { entry: Entry; onClose: () => void }) {
             )}
           </div>
 
-          {/* Category Picker */}
-          <div>
-            <label className="block text-[13px] font-medium text-ink2 mb-2">Category</label>
-            <div className="flex flex-wrap gap-2 max-h-36 overflow-y-auto pr-1">
-              {availableCategories.map((cat) => {
-                const isSelected = category === cat;
-                const meta = CATEGORY_META[cat];
-                const Icon = meta?.icon;
-                return (
-                  <button
-                    key={cat}
-                    type="button"
-                    onClick={() => setCategory(cat)}
-                    className={`flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-[13px] font-medium transition-all ${
-                      isSelected
-                        ? 'border-ink bg-ink text-bg'
-                        : 'border-line bg-surface text-ink hover:bg-tint'
-                    }`}
-                  >
-                    {Icon && <Icon size={14} />}
-                    <span>{meta?.label || cat}</span>
-                  </button>
-                );
-              })}
+          {/* Category Picker (regular expense / income only) */}
+          {!isLendBorrow && (
+            <div>
+              <label className="block text-[13px] font-medium text-ink2 mb-2">Category</label>
+              <div className="flex flex-wrap gap-2 max-h-36 overflow-y-auto pr-1">
+                {availableCategories.map((cat) => {
+                  const isSelected = category === cat;
+                  const meta = CATEGORY_META[cat];
+                  const Icon = meta?.icon;
+                  return (
+                    <button
+                      key={cat}
+                      type="button"
+                      onClick={() => setCategory(cat)}
+                      className={`flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-[13px] font-medium transition-all ${
+                        isSelected
+                          ? 'border-ink bg-ink text-bg'
+                          : 'border-line bg-surface text-ink hover:bg-tint'
+                      }`}
+                    >
+                      {Icon && <Icon size={14} />}
+                      <span>{meta?.label || cat}</span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
-          </div>
+          )}
 
           {/* Payment Mode */}
           <div>

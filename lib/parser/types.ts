@@ -21,6 +21,9 @@ export interface RawLLMItem {
   mode?: string;
   note?: string | null;
   date?: string | null; // YYYY-MM-DD
+  personName?: string | null;
+  needsConfirmation?: boolean;
+  ambiguityReason?: string | null;
 }
 
 export interface RawLLMResponse {
@@ -34,6 +37,9 @@ export interface ParsedItem {
   categoryHint: string | null;
   mode: PaymentMode;
   note: string | null;
+  personName: string | null;
+  needsConfirmation: boolean;
+  ambiguityReason: string | null;
   spentAt: Date;
   spentOn: string; // YYYY-MM-DD (IST)
   parseStatus: ParseStatus;
